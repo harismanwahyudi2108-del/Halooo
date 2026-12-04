@@ -1,0 +1,61 @@
+name: Build APK WhatsDown F1s
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Ambil file ZIP dari repositori
+        uses: actions/checkout@v4
+
+      - name: Ekstrak proyek otomatis
+        run: |
+          ZIP_FILE=$(ls *.zip | head -n 1)
+          unzip -o "$ZIP_FILE" -d project_src
+          if [ -f "project_src/settings.gradle" ]; then
+            WORKDIR="project_src"
+          else
+            WORKDIR=$(dirname "$(find project_src -name settings.gradle | head -n 1)")
+          fi
+          echo "WORKDIR=$WORKDIR" >> $GITHUB_ENV
+
+      - name: Siapkan Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Siapkan Gradle 8.4
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.4'
+
+      - name: Build APK Release Oppo F1s
+        working-directory: ${{ env.WORKDIR }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Siapkan file WhatsDown-F1s.apk
+        run: cp "$WORKDIR/app/build/outputs/apk/release/app-release.apk" WhatsDown-F1s.apk
+
+      - name: Upload APK ke Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="f1s-v2.1-build-${{ github.run_number }}"
+          gh release create "$TAG" WhatsDown-F1s.apk \
+            --title "WhatsDown Oppo F1s v2.1 (Build #${{ github.run_number }})" \
+            --notes "Build khusus Oppo F1s tanpa tombol rekam dengan kamera & panggilan aktif di latar belakang."
+
+      - name: Simpan cadangan di Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: WhatsDown-F1s-APK
+          path: WhatsDown-F1s.apk
